@@ -1,20 +1,49 @@
 # audio-preprocessing-pipeline
 
-## Preparation
+## Convert a recording collection
 
-```shell
-apt-get install libsox-fmt-all libsox-dev sox
-add-apt-repository -y ppa:savoury1/ffmpeg4
-apt-get -qq install -y ffmpeg
+The converter reads the first audio stream of each local recording, mixes
+it to mono and writes **new files**. The default is 16 kHz Ogg Vorbis in
+`SOURCE/converted/`. Original files stay in place. This includes WebM
+inputs that earlier versions removed after conversion.
+
+Use Python 3.9+ and the FFmpeg executable on `PATH`. The audio converter
+does not require PyTorch, model downloads or the `ffmpeg-python` wrapper.
+
+```sh
+python -m pip install -r requirements-convert.txt
+ffmpeg -version
+python convert_format_sampling.py -s "raw audio" -o prepared --format wav --peak-dbfs -3 --dry-run
+python convert_format_sampling.py -s "raw audio" -o prepared --format wav --peak-dbfs -3 -w 2
 ```
 
-## Usage
+The first conversion command only lists the plan. The second makes
+16 kHz mono PCM16 WAV files with a peak near −3 dBFS. `--dry-run` and
+`--help` also work before installing dependencies.
 
-### Convert audio format to ogg and sampling to 16k
+* Supported inputs include WAV, FLAC, WebM, MP3, M4A and Ogg. FFmpeg must
+  support the input codec. Keep output on a filesystem supporting hard
+  links. Allow temporary disk space for one mono float stream per worker.
+* `--rate 22050` changes the sample rate. Choose `--format flac` or `wav` for
+  lossless PCM16 output, or `ogg` for the original compressed format.
+* Unless `--peak-dbfs` is set, no gain adjustment is requested. A target
+  between −60 and 0 applies one gain per clip after resampling. Silence
+  stays silent. Peaks can shift with lossy encoding. Peak matching does
+  not equalize perceived loudness and can amplify quiet background noise.
+* Subfolders and dots are preserved. If `take.1.wav` and `take.1.flac`
+  would both produce `take.1.ogg`, the batch stops before conversion.
+  Use `--keep-extension` for `take.1.wav.ogg` and `take.1.flac.ogg`.
+* Existing outputs are reported and never replaced. Other valid files
+  still run. Exit 0 means success, 1 means at least one conversion failed
+  or output exists, and 2 means an invalid plan or missing prerequisite.
+  For a repeat run, choose a new output directory.
 
-`python convert_format_sampling.py -s /audio_folder/ -w 30`
+Run `python -m unittest -v test_conversion` to test with generated clips.
 
-### Language Identification (LID) and speech enhancement
+## Language identification and speech enhancement
+
+These separate model-based tools need the full `requirements.txt` and
+their pretrained checkpoints. Conversion alone does not run them.
 
 ```python
 from lid_enhancement import AudioLIDEnhancer

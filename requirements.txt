@@ -4,3 +4,4 @@ nlp2
 tqdm
 ffmpeg-python
 onnxruntime
+-r requirements-convert.txt
