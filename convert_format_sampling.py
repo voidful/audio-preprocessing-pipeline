@@ -14,12 +14,22 @@ EXTENSIONS = {".aac", ".aif", ".aiff", ".flac", ".m4a", ".mp3", ".oga", ".ogg", 
 FORMATS = {"ogg": ("OGG", "VORBIS"), "wav": ("WAV", "PCM_16"), "flac": ("FLAC", "PCM_16")}
 
 
+def output_key(relative):
+    return unicodedata.normalize("NFC", str(relative)).casefold()
+
+
 def plan(src, output, fmt, keep_extension=False):
     if not src.is_dir():
         raise ValueError(f"Source directory not found: {src}")
     if src == output or output in src.parents:
         raise ValueError("Choose a separate output directory outside or below the source.")
-    tasks, seen = [], {}
+    root = output.resolve()
+    for component in (root, *root.parents):
+        if os.path.lexists(component):
+            if not component.is_dir():
+                raise ValueError("Choose another --output directory. A file blocks the destination path.")
+            break
+    tasks, seen, parents = [], {}, {}
     for path in sorted(src.rglob("*")):
         if path.suffix.lower() not in EXTENSIONS or output in path.parents:
             continue
@@ -28,16 +38,36 @@ def plan(src, output, fmt, keep_extension=False):
         relative = path.relative_to(src)
         dest = output / relative
         dest = dest.with_name(f"{dest.name}.{fmt}") if keep_extension else dest.with_suffix(f".{fmt}")
-        if output not in dest.parent.resolve().parents and dest.parent.resolve() != output:
-            raise ValueError(f"Output directory points outside the destination: {dest.parent}")
-        key = unicodedata.normalize("NFC", str(dest)).casefold()
+        # Compare physical parent directories, including aliases inside the
+        # destination. Keep the original relative paths for diagnostics.
+        try:
+            target = dest.parent.resolve().relative_to(root) / dest.name
+        except ValueError:
+            raise ValueError(f"Output directory points outside the destination: {dest.parent}") from None
+        key = output_key(target)
         if key in seen:
-            raise ValueError(f"{seen[key]} and {path} map to {dest}. "
-                             "Try --keep-extension or rename one recording.")
-        seen[key] = path
+            first = seen[key]
+            hint = ("Try --keep-extension." if not keep_extension and first.suffix.lower() != path.suffix.lower()
+                    else "Rename a file or folder.")
+            raise ValueError(f"{hint}\nTwo inputs share one output.\n"
+                             f"  {first}\n  {relative}\nOutput: {dest.relative_to(output)}")
+        seen[key] = relative
+        for parent in target.parents:
+            if parent == Path("."):
+                break
+            parents.setdefault(output_key(parent), (parent, relative))
         tasks.append((path, dest))
     if not tasks:
         raise ValueError(f"No supported audio in {src}")
+    # A worker cannot create a file that another worker needs as a folder.
+    # Check both traversal orders before any output directory is created.
+    for key, (parent, child) in parents.items():
+        if key in seen:
+            raise ValueError("Rename a file or folder.\n"
+                             f"Output must be both a file and a directory: {parent}\n"
+                             f"Inputs: {seen[key]}\n        {child}")
+        if os.path.lexists(root / parent) and not (root / parent).is_dir():
+            raise ValueError(f"Choose a new output directory.\nA file blocks the folder {parent} for {child}.")
     return tasks
 
 
@@ -118,7 +148,7 @@ def main():
         output = (args.output or src / "converted").resolve()
         tasks = plan(src, output, args.format, args.keep_extension)
     except (OSError, ValueError) as exc:
-        parser.error(str(exc))
+        parser.exit(2, f"error: {exc}\n")
     if args.dry_run:
         existing = 0
         for source, dest in tasks:

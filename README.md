@@ -33,6 +33,11 @@ The first conversion command only lists the plan. The second makes
 * Subfolders and dots are preserved. If `take.1.wav` and `take.1.flac`
   would both produce `take.1.ogg`, the batch stops before conversion.
   Use `--keep-extension` for `take.1.wav.ogg` and `take.1.flac.ogg`.
+  The error lists the remedy first, then the conflicting paths relative
+  to the input and output directories.
+* A file and a folder cannot share the same output path. For example,
+  `take.wav` and `take.ogg/part.wav` would both require `take.ogg`.
+  Rename the file or folder and check the plan again with `--dry-run`.
 * Existing outputs are reported and never replaced. Other valid files
   still run. Exit 0 means success, 1 means at least one conversion failed
   or output exists, and 2 means an invalid plan or missing prerequisite.
