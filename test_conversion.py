@@ -34,6 +34,21 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(len(plan(self.src, self.out, "ogg", True)), 2)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg")
+    def test_preview_counts_existing_outputs_without_writing(self):
+        program = Path(__file__).with_name("convert_format_sampling.py")
+        self.out.mkdir()
+        old = self.out / self.file.with_suffix(".ogg").name
+        old.write_bytes(b"keep")
+        (self.src / "new.wav").touch()
+        result = subprocess.run(
+            [sys.executable, "-S", str(program), "-s", str(self.src), "--dry-run"],
+            capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("2 planned: 1 new, 1 existing", result.stdout)
+        self.assertEqual(old.read_bytes(), b"keep")
+        self.assertFalse((self.out / "new.ogg").exists())
+
     def test_mono_and_gain(self):
         data = self.file.read_bytes()
         dest = self.out / self.file.name

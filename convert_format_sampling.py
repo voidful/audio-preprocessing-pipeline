@@ -120,11 +120,15 @@ def main():
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     if args.dry_run:
+        existing = 0
         for source, dest in tasks:
-            print(f"{source} -> {dest}" + (" [exists]" if os.path.lexists(dest) else ""))
+            exists = os.path.lexists(dest)
+            existing += int(exists)
+            print(f"{source} -> {dest}" + (" [exists]" if exists else ""))
         peak = "unchanged gain" if args.peak_dbfs is None else f"peak target {args.peak_dbfs} dBFS"
-        print(f"{len(tasks)} planned, mono {args.rate} Hz, {peak}")
-        return int(any(os.path.lexists(dest) for _, dest in tasks))
+        print(f"{len(tasks)} planned: {len(tasks) - existing} new, {existing} existing. "
+              f"Mono {args.rate} Hz, {peak}.")
+        return int(existing > 0)
     if not shutil.which("ffmpeg"):
         parser.error("Install the FFmpeg executable and put it on PATH.")
     try:
