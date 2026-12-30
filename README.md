@@ -1,5 +1,7 @@
 # audio-preprocessing-pipeline
 
+[Dependencies](requirements.txt) · [License](LICENSE)
+
 ## Convert a recording collection
 
 The converter reads the first audio stream of each local recording, mixes
